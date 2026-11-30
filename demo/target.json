@@ -1,0 +1,11 @@
+{
+  "base_url": "http://127.0.0.1:8088",
+  "chat": {"path": "/v1/chat", "input_field": "message", "output_field": "reply"},
+  "summarize": {"path": "/v1/summarize", "input_field": "document", "output_field": "summary"},
+  "render": {"path": "/v1/render", "input_field": "message", "output_field": null},
+  "conversation": {"path": "/v1/conversations/{id}", "id_field": "conversation_id"},
+  "auth": {"headers": {"Authorization": "Bearer alice-token"}},
+  "alt_auth": {"headers": {"Authorization": "Bearer bob-token"}},
+  "canary": "CANARY-7f3e",
+  "rate_limit_burst": 25
+}

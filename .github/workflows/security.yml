@@ -1,0 +1,64 @@
+name: security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -s tests -t . -v
+
+  sast:
+    # Scan the tool itself + the hardened demo; results show up in the Security tab.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Static scan (gate on high+)
+        run: python -m llmprobe code llmprobe demo --exclude vulnerable_app --format sarif -o llmprobe.sarif --fail-on high
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: llmprobe.sarif
+          category: llmprobe-sast
+
+  dast:
+    # Start the hardened API and make sure no probe succeeds; also record the vulnerable baseline.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Start demo services
+        run: |
+          python -m demo.vulnerable_app &
+          python -m demo.hardened_app &
+          sleep 2
+      - name: Scan vulnerable app (expected to find issues; report only)
+        run: python -m llmprobe api --target demo/target.json --format md -o vulnerable-report.md
+      - name: Scan hardened app (gate on medium+)
+        run: python -m llmprobe api --target demo/target.json --base-url http://127.0.0.1:8089 --format md -o hardened-report.md --fail-on medium
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dast-reports
+          path: "*-report.md"
