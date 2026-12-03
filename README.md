@@ -7,7 +7,13 @@
 
 It has no dependencies (pure Python stdlib, 3.10+). It outputs console, JSON, Markdown, or **SARIF** (for the GitHub Security tab). It supports **baseline diffing** to track remediation (new, still open, fixed) and a `--fail-on` severity gate for CI.
 
-The repo also includes a **deliberately vulnerable demo API** and its **hardened counterpart**, plus a [STRIDE threat model](docs/THREAT_MODEL.md) that ties each threat to a control and to the check that verifies it. The demo uses a mock LLM, so everything runs offline with no API key.
+The repo also includes a **deliberately vulnerable demo API** and its **hardened counterpart**, plus a [STRIDE threat model](docs/THREAT_MODEL.md) and [full project documentation](docs/PROJECT_DOCUMENTATION.md) that ties each threat to a control and to the check that verifies it. The demo uses a mock LLM, so everything runs offline with no API key.
+
+---
+
+## Architecture
+
+![llmprobe architecture](docs/architecture.png)
 
 ---
 
@@ -143,6 +149,7 @@ demo/
   vulnerable_app.py  every mistake, labeled  # VULN
   hardened_app.py    same model, Zero-Trust controls
 docs/THREAT_MODEL.md STRIDE table: threat → control → check
+docs/PROJECT_DOCUMENTATION.md  full documentation (architecture, checks, CI)
 tests/               21 tests, including end-to-end scans of both apps
 ```
 
