@@ -3,7 +3,7 @@
 **Security testing for LLM-integrated APIs and code.** llmprobe runs two kinds of checks and maps both to the [OWASP Top 10 for LLM Applications](https://genai.owasp.org/llm-top-10/) and the OWASP API Security Top 10:
 
 - **`llmprobe api`** is a dynamic scanner (DAST). It attacks a running LLM-backed HTTP API with prompt injection (direct and indirect), system-prompt and secret extraction, PII exfiltration, XSS through model output, RCE through tool calls, IDOR/BOLA, missing authentication, rate-limit and size-limit gaps, verbose errors, and weak headers.
-- **`llmprobe code`** is a static analyzer (SAST). It uses AST taint tracking to find **LLM output flowing into dangerous sinks** (`eval`, `subprocess`, SQL `execute`, `Markup`, `render_template_string`) and **user input flowing into system prompts**. It also flags hard-coded keys, `verify=False`, `debug=True`, unsafe deserialization, and LLM calls with no `max_tokens`.
+- **`llmprobe code`** is a static analyzer (SAST). It uses AST taint tracking to find **LLM output flowing into dangerous sinks** (`eval`, `subprocess`, SQL `execute`, `Markup`, `render_template_string`, outbound `requests`/`httpx` URLs) and **user input flowing into system prompts**. It also flags hard-coded keys, `verify=False`, `debug=True`, unsafe deserialization, and LLM calls with no `max_tokens`.
 
 It has no dependencies (pure Python stdlib, 3.10+). It outputs console, JSON, Markdown, or **SARIF** (for the GitHub Security tab). It supports **baseline diffing** to track remediation (new, still open, fixed) and a `--fail-on` severity gate for CI.
 
@@ -31,7 +31,7 @@ python -m llmprobe api --target demo/target.json
 python -m llmprobe api --target demo/target.json --base-url http://127.0.0.1:8089
 
 python -m llmprobe code demo/vulnerable_app.py
-python -m unittest discover -s tests -t .     # 21 tests
+python -m unittest discover -s tests -t .     # 24 tests
 ```
 
 ### Results on the demo
@@ -88,6 +88,7 @@ Reports never include a full secret or PII value. Matches are redacted (`sk-d…
 | `LLM-EXEC` | critical | `subprocess.run(resp.choices[0].message.content, shell=True)` |
 | `LLM-HTML` | high/critical | `Markup(chain.invoke(q))`, `render_template_string(out)` (SSTI) |
 | `LLM-SQL` | high | `cur.execute(llm.invoke("write SQL for ..."))` |
+| `LLM-SSRF` | high | `requests.get(llm.invoke("find the docs URL"))`: the model picks where the server connects (cloud metadata, internal hosts) |
 | `PROMPT-INJECTION-SYSTEM` | medium | `{"role": "system", "content": f"... {request.json['name']}"}` |
 | `LLM-NO-MAX-TOKENS` | low | `client.chat.completions.create(...)` without a cap |
 | `HARDCODED-SECRET` | high | `sk-…`, `sk-ant-…`, `AKIA…`, `ghp_…`, private keys, `*_API_KEY = "..."` |
@@ -150,7 +151,7 @@ demo/
   hardened_app.py    same model, Zero-Trust controls
 docs/THREAT_MODEL.md STRIDE table: threat → control → check
 docs/PROJECT_DOCUMENTATION.md  full documentation (architecture, checks, CI)
-tests/               21 tests, including end-to-end scans of both apps
+tests/               24 tests, including end-to-end scans of both apps
 ```
 
 ## Limitations and roadmap

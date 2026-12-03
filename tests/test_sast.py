@@ -35,6 +35,37 @@ class TaintToSinkTests(unittest.TestCase):
         """
         self.assertEqual(rules(src), ["LLM-EXEC"])
 
+    def test_llm_chosen_url_is_ssrf(self):
+        src = """
+        import requests
+        from openai import OpenAI
+        client = OpenAI()
+        def browse(task):
+            resp = client.chat.completions.create(model="m", max_tokens=50,
+                                                  messages=[{"role": "user", "content": task}])
+            url = resp.choices[0].message.content.strip()
+            return requests.get(url, timeout=5).text
+        """
+        self.assertEqual(rules(src), ["LLM-SSRF"])
+
+    def test_llm_text_in_body_or_fixed_url_is_not_ssrf(self):
+        src = """
+        import requests
+        def post_summary(llm, doc):
+            summary = llm.invoke("summarize " + doc)
+            requests.post("https://api.internal/notes", json={"text": summary}, timeout=5)
+            return requests.get("https://example.com/status", timeout=5)
+        """
+        self.assertEqual(rules(src), [])
+
+    def test_dict_get_is_not_http_sink(self):
+        src = """
+        def pick(llm, cfg):
+            key = llm.invoke("which key?")
+            return cfg.get(key)
+        """
+        self.assertEqual(rules(src), [])
+
     def test_llm_generated_sql(self):
         src = """
         def lookup(cur, question, llm):

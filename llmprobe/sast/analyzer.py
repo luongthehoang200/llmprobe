@@ -46,6 +46,9 @@ EXEC_SINKS = {"eval", "exec", "compile", "os.system", "os.popen", "subprocess.ru
 SQL_SINK_LAST = {"execute", "executemany", "executescript", "raw"}
 HTML_SINKS = {"Markup": "high", "markupsafe.Markup": "high", "mark_safe": "high", "HTMLResponse": "high",
               "render_template_string": "critical", "jinja2.Template": "critical", "Template": "critical"}
+HTTP_SINKS = {f"{m}.{v}" for m in ("requests", "httpx", "session", "client")
+              for v in ("get", "post", "put", "patch", "delete", "head", "request", "stream")}
+HTTP_SINKS |= {"urlopen", "urllib.request.urlopen", "urllib.request.Request", "aiohttp.request"}
 DESERIALIZE = {"pickle.loads", "pickle.load", "marshal.loads", "dill.loads", "shelve.open"}
 
 SECRET_NAME = re.compile(r"(api[_-]?key|secret|token|passw(or)?d|private[_-]?key)", re.I)
@@ -290,6 +293,18 @@ class FileAnalyzer:
                      f"tainted data passed to {name}()",
                      "Escape output (html.escape / autoescaping templates) and sanitize Markdown with an "
                      "allow-list; never render model output as a template.")
+
+        if name in HTTP_SINKS:
+            # Only the destination matters: model text in a JSON body is not SSRF.
+            pos = 1 if _last(name) == "request" and name != "urllib.request.Request" else 0
+            url = next((k.value for k in call.keywords if k.arg == "url"),
+                       call.args[pos] if len(call.args) > pos else None)
+            if url is not None and t.tainted(url, "llm"):
+                self.add(call, "LLM-SSRF", f"LLM output controls the destination of an HTTP request ({name})",
+                         "high", "OWASP-LLM06 / CWE-918", f"model-controlled URL passed to {name}()",
+                         "Treat model-chosen URLs as untrusted: resolve and check the host against an "
+                         "allow-list, block private/link-local/metadata IPs (169.254.169.254), disable "
+                         "redirects, and send no credentials or internal headers.")
 
         if name in DESERIALIZE:
             self.add(call, "UNSAFE-DESERIALIZE", f"Unsafe deserialization ({name})", "high", "CWE-502",

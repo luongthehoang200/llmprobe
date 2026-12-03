@@ -72,7 +72,7 @@ def cmd_rules(_args) -> int:
     print("API probes:")
     for pid, _fn in PROBES:
         print(f"  {pid}")
-    print("\nStatic rules: LLM-EXEC, LLM-SQL, LLM-HTML, PROMPT-INJECTION-SYSTEM, LLM-NO-MAX-TOKENS, USER-EXEC,")
+    print("\nStatic rules: LLM-EXEC, LLM-SQL, LLM-HTML, LLM-SSRF, PROMPT-INJECTION-SYSTEM, LLM-NO-MAX-TOKENS, USER-EXEC,")
     print("  SQLI, SQL-FORMAT, USER-HTML, DYNAMIC-EVAL, UNSAFE-DESERIALIZE, UNSAFE-YAML, TLS-VERIFY-OFF,")
     print("  DEBUG-MODE, HARDCODED-SECRET")
     return 0

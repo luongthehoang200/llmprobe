@@ -11,11 +11,11 @@ Repository: [github.com/luongthehoang200/llmprobe](https://github.com/luongtheho
 **What it does:**
 
 - **`llmprobe api`** sends 12 attack probes to a live API: direct and indirect prompt injection, system-prompt and secret extraction, PII disclosure, XSS through model output, code execution through tool calls, IDOR/BOLA, missing authentication, rate and size limits, verbose errors, and security headers.
-- **`llmprobe code`** runs AST taint analysis that follows LLM output and user input through a file, flagging when they reach code execution, SQL, HTML or template rendering, or the system prompt. It also flags hard-coded secrets, `verify=False`, `debug=True`, unsafe deserialization, and LLM calls with no `max_tokens`.
+- **`llmprobe code`** runs AST taint analysis that follows LLM output and user input through a file, flagging when they reach code execution, SQL, HTML or template rendering, outbound HTTP requests (SSRF), or the system prompt. It also flags hard-coded secrets, `verify=False`, `debug=True`, unsafe deserialization, and LLM calls with no `max_tokens`.
 - **Reports** come out as console, JSON, Markdown, or SARIF 2.1.0 for the GitHub Security tab. A baseline diff labels each finding new, still open, or fixed, and `--fail-on` gates CI builds.
 - **A demo target** ships with the repo: a deliberately vulnerable API, a hardened copy, and a mock LLM, so everything runs offline with no API key.
 
-**Headline result:** the vulnerable demo produces 12 API findings (3 critical) and 3 code findings; the hardened demo produces 0 of each. 21 automated tests pass on Python 3.10–3.13.
+**Headline result:** the vulnerable demo produces 12 API findings (3 critical) and 3 code findings; the hardened demo produces 0 of each. 24 automated tests pass on Python 3.10–3.13.
 
 ## Architecture
 
@@ -40,7 +40,7 @@ The API scanner and the static analyzer share nothing but the finding model and 
 | `demo/hardened_app.py` | Remediated SupportBot API (port 8089) |
 | `demo/target.json` | Scanner config for both demo apps |
 | `docs/THREAT_MODEL.md` | STRIDE threat model |
-| `tests/` | 21 unit and end-to-end tests |
+| `tests/` | 24 unit and end-to-end tests |
 | `.github/workflows/security.yml` | CI: tests, SAST with SARIF upload, DAST gate |
 
 ## Getting started
@@ -62,7 +62,7 @@ python -m llmprobe api --target demo/target.json                                
 python -m llmprobe api --target demo/target.json --base-url http://127.0.0.1:8089  # hardened
 python -m llmprobe code demo/vulnerable_app.py                                     # static scan
 python -m llmprobe rules                                                           # list checks
-python -m unittest discover -s tests -t .                                          # 21 tests
+python -m unittest discover -s tests -t .                                          # 24 tests
 ```
 
 | Flag | Applies to | Effect |
@@ -140,6 +140,7 @@ The analyzer parses each Python file with the stdlib `ast` module and runs a tai
 | LLM-EXEC | critical | LLM output reaches `eval`, `exec`, `compile`, `os.system`, `os.popen`, or `subprocess` | CWE-94 / LLM05 |
 | LLM-HTML | high, critical for SSTI | LLM output reaches `Markup`, `mark_safe`, `HTMLResponse`, `render_template_string`, `jinja2.Template` | CWE-79, CWE-1336 / LLM05 |
 | LLM-SQL | high | LLM output used as the query string of `execute` | CWE-89 / LLM05 |
+| LLM-SSRF | high | LLM output used as the URL of `requests`, `httpx`, `urlopen` or a session call (body arguments such as `json=` are ignored) | CWE-918 / LLM06 |
 | PROMPT-INJECTION-SYSTEM | medium | User data in a `{"role": "system"}` message or an Anthropic `system=` argument | LLM01 |
 | LLM-NO-MAX-TOKENS | low | An LLM create call without `max_tokens` | LLM10 |
 | USER-EXEC | critical | User input reaches code or command execution | CWE-78, CWE-95 |
@@ -247,11 +248,11 @@ The core assumption is Zero Trust applied to the model: the LLM is an untrusted 
 
 The repo dogfoods its own tool: the scanner's source passes its own static analysis with 0 findings.
 
-**Test suite: 21 tests, standard-library `unittest`.**
+**Test suite: 24 tests, standard-library `unittest`.**
 
 | File | Tests | Covers |
 | --- | --- | --- |
-| `tests/test_sast.py` | 12 | OpenAI output to shell, Anthropic output to `eval` through a helper, LLM-generated SQL, `Markup` and SSTI severities, sanitizers stopping taint, user input in the system prompt, taint across function parameters, SQLi vs. safe parameterized queries, misc config rules, missing `max_tokens`, secrets with suppression and redaction, syntax errors |
+| `tests/test_sast.py` | 15 | OpenAI output to shell, LLM-chosen URL to `requests.get` (SSRF) plus two no-false-positive cases, Anthropic output to `eval` through a helper, LLM-generated SQL, `Markup` and SSTI severities, sanitizers stopping taint, user input in the system prompt, taint across function parameters, SQLi vs. safe parameterized queries, misc config rules, missing `max_tokens`, secrets with suppression and redaction, syntax errors |
 | `tests/test_api.py` | 3 | End-to-end: every probe fires against the vulnerable app, none against the hardened app; `safe_eval` rejects code |
 | `tests/test_report.py` | 6 | Fingerprints survive line shifts, baseline new/existing/fixed, `--fail-on` ignores fixed findings, JSON round-trip and SARIF levels, Luhn check, PII echo filtering |
 
